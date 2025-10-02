@@ -67,12 +67,32 @@ def get_mean_head_activations(dataset, model, model_config, tokenizer, n_icl_exa
         activations = activations.view(*new_shape)  # (batch_size, n_tokens, n_heads, head_hidden_dim)
         return activations
     
+    def split_activations_by_head(activations, model_config):
+        activations = activations.contiguous()
+        new_shape = activations.size()[:-1] + (model_config['n_heads'], model_config['resid_dim']//model_config['n_heads'])
+        activations = activations.view(*new_shape)
+        return activations
+
+    def _to_cpu(x: torch.Tensor) -> torch.Tensor:
+        return x.detach().to("cpu", copy=True)
+
     n_test_examples = 1
+
     if prefixes is not None and separators is not None:
         dummy_labels = get_dummy_token_labels(n_icl_examples, tokenizer=tokenizer, prefixes=prefixes, separators=separators, model_config=model_config)
     else:
         dummy_labels = get_dummy_token_labels(n_icl_examples, tokenizer=tokenizer, model_config=model_config)
-    activation_storage = torch.zeros(N_TRIALS, model_config['n_layers'], model_config['n_heads'], len(dummy_labels), model_config['resid_dim']//model_config['n_heads'])
+    
+    #activation_storage = torch.zeros(N_TRIALS, model_config['n_layers'], model_config['n_heads'], len(dummy_labels), model_config['resid_dim']//model_config['n_heads'])
+    activation_storage = torch.zeros(
+        N_TRIALS,
+        model_config['n_layers'],
+        model_config['n_heads'], 
+        len(dummy_labels),
+        model_config['resid_dim']//model_config['n_heads'],
+        device='cpu'
+    )
+
 
     if filter_set is None:
         filter_set = np.arange(len(dataset['valid']))
@@ -95,7 +115,14 @@ def get_mean_head_activations(dataset, model, model_config, tokenizer, n_icl_exa
                                                             tokenizer=tokenizer, 
                                                             model_config=model_config)
         
-        stack_initial = torch.vstack([split_activations_by_head(activations_td[layer].input, model_config) for layer in model_config['attn_hook_names']]).permute(0,2,1,3)
+        #stack_initial = torch.vstack([split_activations_by_head(activations_td[layer].input, model_config) for layer in model_config['attn_hook_names']]).permute(0,2,1,3)
+        
+        layer_tensors = [
+            split_activations_by_head(_to_cpu(activations_td[layer].input), model_config)
+            for layer in model_config['attn_hook_names']
+        ]
+        stack_initial = torch.vstack(layer_tensors).permute(0, 2, 1, 3)
+        
         stack_filtered = stack_initial[:,:,list(idx_map.keys())]
         for (i,j) in idx_avg.values():
             stack_filtered[:,:,idx_map[i]] = stack_initial[:,:,i:j+1].mean(axis=2) # Average activations of multi-token words across all its tokens

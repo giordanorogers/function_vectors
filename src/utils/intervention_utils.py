@@ -78,8 +78,8 @@ def replace_activation_w_avg(layer_head_token_pairs, avg_activations, model, mod
                 out_proj_bias = proj_module.bias
                 new_output = torch.addmm(out_proj_bias, inputs.squeeze(), out_proj.T)
             
-            elif 'llama' in model_config['name_or_path']:
-                if '70b' in model_config['name_or_path']:
+            elif 'llama' in model_config['name_or_path'].lower():
+                if '70b' in model_config['name_or_path'].lower():
                     # need to dequantize weights
                     out_proj_dequant = bnb.functional.dequantize_4bit(out_proj.data, out_proj.quant_state)
                     new_output = torch.matmul(inputs, out_proj_dequant.T)
@@ -92,7 +92,7 @@ def replace_activation_w_avg(layer_head_token_pairs, avg_activations, model, mod
             return new_output
         else:
             return output
-
+        
     return rep_act
 
 def add_function_vector(edit_layer, fv_vector, device, idx=-1):
