@@ -89,9 +89,11 @@ def load_gpt_model_and_tokenizer(model_name:str, device='cuda', revision=None):
                 bnb_4bit_use_double_quant=True,
                 bnb_4bit_compute_dtype=torch.float16
             )
-            tokenizer = LlamaTokenizer.from_pretrained(model_name)
+            tokenizer = AutoTokenizer.from_pretrained(model_name)
             model = LlamaForCausalLM.from_pretrained(
                     model_name,
+                    device_map = 'auto',
+                    torch_dtype=torch.float16,
                     trust_remote_code=True,
                     quantization_config=bnb_config
             )
